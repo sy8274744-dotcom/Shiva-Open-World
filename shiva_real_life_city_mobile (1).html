@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>SHIVA: REAL LIFE CITY — Mobile Edition</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07111d;font-family:Arial,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none;color:#fff;text-shadow:0 2px 5px #000;font-weight:700;font-size:13px}
+.pill{background:#081522c9;border:1px solid #8eb6d466;border-radius:12px;padding:8px 10px}
+#help{position:fixed;top:58px;left:10px;color:#dcecff;background:#071522bb;padding:7px 10px;border-radius:9px;font-size:11px;pointer-events:none}
+#joyBase{position:fixed;left:22px;bottom:26px;width:142px;height:142px;border-radius:50%;background:#aeb8c044;border:3px solid #dce5ef88;box-shadow:inset 0 0 18px #0008;touch-action:none}
+#joyKnob{position:absolute;left:42px;top:42px;width:58px;height:58px;border-radius:50%;background:linear-gradient(145deg,#e2e7ec,#87939e);border:2px solid #fff9;box-shadow:0 5px 14px #0008}
+#actions{position:fixed;right:14px;bottom:18px;display:grid;grid-template-columns:repeat(2,68px);gap:9px}
+.ctrl{width:68px;height:58px;border-radius:16px;border:1px solid #ffffff88;background:#101e2cdd;color:white;font-weight:800;font-size:12px;box-shadow:0 4px 12px #0008;touch-action:none}
+.ctrl:active,.ctrl.active{background:#2476b9}
+#shoot{background:#9d2b27dd}#jump{background:#237b48dd}
+#weaponBar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;display:flex;gap:5px;max-width:48vw;overflow-x:auto;padding:5px;background:#071522cc;border-radius:12px}
+.weapon{border:1px solid #9ab0c5;color:#fff;background:#182a3b;padding:8px 9px;border-radius:9px;font-size:10px;white-space:nowrap}
+.weapon.selected{background:#c17a24;border-color:#ffe0a1}
+#toast{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);color:#fff;background:#06111ddd;padding:12px 16px;border-radius:12px;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center}
+@media(min-width:800px){#joyBase{width:155px;height:155px}#joyKnob{left:47px;top:47px}#actions{right:24px;bottom:24px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud"><div class="pill">SHIVA: REAL LIFE CITY<br><span id="mode">Standing</span></div><div class="pill">CASH ₹<span id="cash">2500</span> · HP <span id="hp">100</span></div></div>
+<div id="help">Drag joystick to move · Swipe right side to look · Tap SHOOT to fire</div>
+<div id="joyBase"><div id="joyKnob"></div></div>
+<div id="actions">
+<button class="ctrl" id="jump">JUMP</button><button class="ctrl" id="shoot">SHOOT</button>
+<button class="ctrl" id="crouch">CROUCH</button><button class="ctrl" id="prone">PRONE</button>
+<button class="ctrl" id="interact">ACTION</button><button class="ctrl" id="reload">RELOAD</button>
+</div>
+<div id="weaponBar"></div><div id="toast"></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const host=document.getElementById('game');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x91b8d0);scene.fog=new THREE.Fog(0x91b8d0,55,230);
+const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,500);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;host.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xd9edff,0x536071,2));
+const sun=new THREE.DirectionalLight(0xffe2bd,2.3);sun.position.set(-35,65,25);sun.castShadow=true;scene.add(sun);
+const mat=(c,rough=.8)=>new THREE.MeshStandardMaterial({color:c,roughness:rough});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(420,420),mat(0x4c6653));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const roadMat=mat(0x252d35),lineMat=mat(0xe6d7a3),glass=mat(0x284b60,.3);
+function box(x,y,z,w,h,d,m){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+for(let x=-180;x<=180;x+=42){box(x,.025,0,12,.05,390,roadMat);for(let z=-180;z<180;z+=12)box(x,.06,z,0.22,.025,5,lineMat)}
+for(let z=-180;z<=180;z+=42){box(0,.03,z,390,.06,12,roadMat);for(let x=-180;x<180;x+=12)box(x,.065,z,.22,.025,5,lineMat)}
+const colors=[0x8797a5,0xb1a08c,0x6d8791,0x8e9b80,0x777f98,0xc2b7a3];
+for(let x=-165;x<=165;x+=21)for(let z=-165;z<=165;z+=21){if(Math.abs(x%42)<7||Math.abs(z%42)<7)continue;let h=8+Math.random()*35,w=9+Math.random()*6,d=9+Math.random()*6;let b=box(x,h/2,z,w,h,d,mat(colors[Math.floor(Math.random()*colors.length)]));for(let y=4;y<h-2;y+=4)for(let s=-1;s<=1;s+=2){let win=new THREE.Mesh(new THREE.BoxGeometry(w*.18,1.3,.08),glass);win.position.set(x+s*w*.28,y,z+d/2+.05);scene.add(win)}}
+ // mansion and garage
+box(0,3,-34,34,6,24,mat(0xd7d1c4));box(0,6.5,-34,36,1,26,mat(0x343d49));box(-11,1.4,-20,12,2.8,8,mat(0x343a42));
+const carColors=[0xd71920,0x171d25,0x1e55a4,0xd9d9d9];
+for(let i=0;i<4;i++){let x=-12+i*8;box(x,.85,-17,5.3,1.1,2.6,mat(carColors[i],.25));box(x,.1,-17,1.0,.45,3,mat(0x111111));}
+ // player group
+const player=new THREE.Group();scene.add(player);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.95,4,8),mat(0x1e5e9b));body.position.y=1.2;body.castShadow=true;player.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.32,16,12),mat(0xd9a47d));head.position.y=2.05;player.add(head);
+const gun=new THREE.Mesh(new THREE.BoxGeometry(.18,.16,.85),mat(0x171b20));gun.position.set(.48,1.45,.55);player.add(gun);
+player.position.set(0,0,0);
+ // target dummies
+const targets=[];for(let i=0;i<9;i++){let g=new THREE.Group();let torso=new THREE.Mesh(new THREE.CapsuleGeometry(.38,.8,4,8),mat(0x9a3d32));torso.position.y=1.1;g.add(torso);let hd=new THREE.Mesh(new THREE.SphereGeometry(.27,12,8),mat(0xd4a17c));hd.position.y=1.85;g.add(hd);g.position.set(-32+(i%3)*30,0,-55-Math.floor(i/3)*35);scene.add(g);targets.push(g)}
+const weapons=[['PISTOL',12,1],['SMG',30,5],['SHOTGUN',8,3],['RIFLE',30,2],['SNIPER',5,4],['LMG',60,7],['ROCKET',1,8]];
+let selected=0,ammo=12,cash=2500,hp=100,stance='Standing',fireCooldown=0;
+const bar=document.getElementById('weaponBar');
+weapons.forEach((w,i)=>{let b=document.createElement('button');b.className='weapon'+(i===0?' selected':'');b.textContent=w[0];b.onclick=()=>selectWeapon(i);bar.appendChild(b)});
+function selectWeapon(i){selected=i;ammo=weapons[i][1];[...bar.children].forEach((b,j)=>b.classList.toggle('selected',i===j));say(weapons[i][0]+' equipped')}
+function say(t){let el=document.getElementById('toast');el.textContent=t;el.style.opacity=1;clearTimeout(say.t);say.t=setTimeout(()=>el.style.opacity=0,1300)}
+const joy=document.getElementById('joyBase'),knob=document.getElementById('joyKnob');let moveX=0,moveY=0,joyId=null;
+function joyMove(e){let r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,L=Math.hypot(dx,dy),max=48;if(L>max){dx*=max/L;dy*=max/L}knob.style.transform=`translate(${dx}px,${dy}px)`;moveX=dx/max;moveY=dy/max}
+joy.addEventListener('pointerdown',e=>{joyId=e.pointerId;joy.setPointerCapture(joyId);joyMove(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId)joyMove(e)});
+function resetJoy(){joyId=null;moveX=moveY=0;knob.style.transform='translate(0,0)'}
+joy.addEventListener('pointerup',resetJoy);joy.addEventListener('pointercancel',resetJoy);
+let lookId=null,lastX=0;renderer.domElement.addEventListener('pointerdown',e=>{if(e.clientX<innerWidth*.42)return;lookId=e.pointerId;lastX=e.clientX});
+renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerId===lookId){yaw-=(e.clientX-lastX)*.008;lastX=e.clientX}});
+renderer.domElement.addEventListener('pointerup',()=>lookId=null);renderer.domElement.addEventListener('pointercancel',()=>lookId=null);
+let yaw=0,vy=0,onGround=true;
+function setStance(s){stance=s;document.getElementById('mode').textContent=s;body.scale.y=s==='Crouching'?.65:s==='Prone'?.28:1;head.position.y=s==='Prone'?.72:s==='Crouching'?1.45:2.05;gun.position.y=s==='Prone'?.55:s==='Crouching'?1.0:1.45;say(s)}
+document.getElementById('jump').onclick=()=>{if(onGround){vy=7;onGround=false;setStance('Standing')}};
+document.getElementById('crouch').onclick=()=>setStance(stance==='Crouching'?'Standing':'Crouching');
+document.getElementById('prone').onclick=()=>setStance(stance==='Prone'?'Standing':'Prone');
+document.getElementById('shoot').onclick=fire;
+document.getElementById('reload').onclick=()=>{ammo=weapons[selected][1];say('Reloaded · '+ammo)};
+document.getElementById('interact').onclick=()=>{let dist=player.position.distanceTo(new THREE.Vector3(0,0,-34));if(dist<22){cash+=500;document.getElementById('cash').textContent=cash;say('Mansion mission: +₹500')}else say('Explore the city and find the mansion')};
+function fire(){if(ammo<=0){say('Out of ammo — RELOAD');return}ammo--;let dir=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw));let origin=player.position.clone().add(new THREE.Vector3(0,1.4,0));let best=null,bd=Infinity;for(let t of targets){let p=t.position.clone().sub(origin),along=p.dot(dir),side=p.clone().addScaledVector(dir,-along).length();if(along>0&&side<2.3&&along<bd){bd=along;best=t}}if(best){scene.remove(best);targets.splice(targets.indexOf(best),1);cash+=100;document.getElementById('cash').textContent=cash;say('Target hit · +₹100')}else say(weapons[selected][0]+' fired · ammo '+ammo)}
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);let speed=stance==='Prone'?2:stance==='Crouching'?3:6;let forward=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,Math.sin(yaw));player.position.addScaledVector(forward,-moveY*speed*dt);player.position.addScaledVector(right,moveX*speed*dt);player.position.x=THREE.MathUtils.clamp(player.position.x,-195,195);player.position.z=THREE.MathUtils.clamp(player.position.z,-195,195);player.rotation.y=yaw;
+vy-=18*dt;player.position.y+=vy*dt;if(player.position.y<=0){player.position.y=0;vy=0;onGround=true}
+let camOffset=new THREE.Vector3(0,stance==='Prone'?2.2:stance==='Crouching'?3.2:4.3,stance==='Prone'?6:7.5).applyAxisAngle(new THREE.Vector3(0,1,0),yaw);let desired=player.position.clone().add(camOffset);camera.position.lerp(desired,.12);camera.lookAt(player.position.x,player.position.y+1.3,player.position.z);
+renderer.render(scene,camera)}
+animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
